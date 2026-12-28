@@ -9,7 +9,7 @@ const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const REGIONS = ['', 'Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const genName = g => `<span class="gn">Generation ${g} <span>| ${REGIONS[g]}</span></span>`;
 const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
-const FACES = [0, 94, 197, 384, 466, 623, 700, 806, 892, 979]; // the Pokémon that stands for each generation in the phone tab
+const FACES = [0, 94, 197, 384, 466, 623, 700, 806, 892, 979]; // the Pokémon that stands for each generation in the menus
 const LANGS = [['Japanese', ['ja']], ['Chinese', ['zh-tw', 'zh-cn']]];
 const STORE = 'dexbinder';
 const wide = matchMedia('(min-width:1180px)');
@@ -198,7 +198,7 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (!dex.length) return;
   const r = route(), key = r.k + (r.d && !wide.matches ? '/' + r.d : ''), at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
-  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
+  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   tabs(at, r.g);
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
