@@ -130,12 +130,15 @@ function summary() {
 function menu() {
   return `<h1 style="margin-bottom:10px">Generations</h1>${GENS.map(g => { const n = count(byGen[g]), t = byGen[g].length; return `<a class="row" href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b>${frac(n, t)}${NEXT}${bar(n, t)}</a>`; }).join('')}`;
 }
+let show = 'All'; // the filter on the generation pages, kept while moving between them
+const SHOW = { All: () => true, Collected: p => has(p.dex), Missing: p => !has(p.dex) };
 function generation(g) {
-  const list = byGen[g], n = count(list);
+  const list = byGen[g], n = count(list), seen = list.filter(SHOW[show]);
   return `<div class="gen" style="--c:var(--g${g})">
   <a class="back" href="#/gen">${PREV}Generations</a>
   <div class="head" style="margin-bottom:12px"><h1>${genName(g)}</h1><span style="font-size:30px;line-height:1.1">${frac(n, list.length)}</span></div>${bar(n, list.length)}
-  <div class="grid tiles">${list.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
+  <div class="show" role="group" aria-label="Show">${Object.keys(SHOW).map(k => `<button data-show="${k}" aria-pressed="${k === show}">${k}</button>`).join('')}</div>
+  ${seen.length ? '' : `<p class="dim none">${show === 'Missing' ? 'You have every Pokémon in this generation.' : 'Nothing collected in this generation yet.'}</p>`}<div class="grid tiles">${seen.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
   </div>`;
 }
 function pokemon(d) {
@@ -247,7 +250,7 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main');
-  const f = same && document.activeElement?.closest('[data-card],[data-only],.t,.list a'), focus = f && (f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
+  const f = same && document.activeElement?.closest('[data-card],[data-only],[data-show],.t,.list a'), focus = f && (f.dataset.show ? `[data-show="${f.dataset.show}"]` : f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
   main.innerHTML = mine.first ? account() : r.g ? generation(r.g) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
   document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
   if (same) { if (focus) main.querySelector(focus)?.focus({ preventScroll: true }); }
@@ -263,10 +266,11 @@ let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
   if (e.target.closest('.list a,.t')) tapped = true;
-  const b = e.target.closest('[data-card],[data-do],[data-only],[data-big]'); if (!b) return;
+  const b = e.target.closest('[data-card],[data-do],[data-only],[data-show],[data-big]'); if (!b) return;
   if ('big' in b.dataset) return tap($('big').dataset.id);
   if (b.dataset.card) return touch.matches && b.matches('.c') ? tap(b.dataset.card, () => enlarge(b.dataset.card)) : toggle(b.dataset.card);
   if (b.dataset.do === 'shrink') return shrink();
+  if (b.dataset.show) { show = b.dataset.show; return render(); }
   if (b.dataset.only) { only = b.dataset.only; return render(); }
   if (b.dataset.do === 'close') return closePopup();
   if (b.dataset.do === 'reload') return location.reload();
