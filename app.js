@@ -202,7 +202,7 @@ function popup(d) {
   const same = pop.open && pop.dataset.d === String(d), box = pop.firstElementChild, top = same ? box.scrollTop : 0;
   const card = same && document.activeElement?.closest('#pop [data-card]')?.dataset.card;
   pop.dataset.d = d; pop.dataset.from = location.hash; pop.style.setProperty('--c', `var(--g${byDex.get(d).gen})`); pop.setAttribute('aria-label', byDex.get(d).name);
-  box.innerHTML = `<button class="x" data-do="close" aria-label="Close">${CROSS}</button>${pokemon(d)}`;
+  box.innerHTML = `<button class="close" data-do="close" aria-label="Close">${CROSS}</button>${pokemon(d)}`;
   if (!pop.open) pop.showModal();
   box.scrollTop = top;
   if (card) box.querySelector(`[data-card="${CSS.escape(card)}"]`)?.focus({ preventScroll: true });
