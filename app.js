@@ -115,20 +115,22 @@ function offline(v) { if (v !== isOff || loading) { isOff = v; loading = false; 
 
 /* ---------- screens ---------- */
 const frac = (a, b) => `<span class="n">${a}<span> / ${b}</span></span>`;
+// Rounded down, so 100% only ever means complete; one decimal under 10%, so the first few cards show.
+const pct = (a, b) => { const v = 100 * a / b; return `<small class="pct">${v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)}%</small>`; };
 const bar = (a, b) => `<div class="bar"><i style="width:${100 * a / b}%"></i></div>`;
 
 function summary() {
   const n = count(dex);
   return `<div class="sum"><div class="head"><h1>Dex Binder</h1>${API ? `<div class="accts"><a class="acct" href="#/account">${esc(mine.name || 'Sign in')}</a>${owner() ? '<a class="acct" href="#/no-art-rare">No Art Rare</a>' : ''}</div>` : ''}</div>
-  <div class="big">${n}<span> / ${dex.length}</span></div>
+  <div class="big">${n}<span> / ${dex.length}</span>${pct(n, dex.length)}</div>
   <p class="dim left">${n === dex.length ? 'Your binder is complete' : `${dex.length - n} Pokémon still to find`}</p>
   ${mine.uid && isOff ? '<p class="tip">Saved on this device. It will sync when you’re back online.</p>' : API && owned.size && !mine.uid ? '<p class="tip">These cards are only on this device. <a href="#/account" class="lnk">Sign in</a> to see them on your others.</p>' : ''}
-  <div class="blk">${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b><div class="mos" aria-hidden="true">${byGen[g].map(p => `<i class="${has(p.dex) ? 'y ' : ''}${none(p.dex) ? 'x' : ''}"></i>`).join('')}</div></a>`).join('')}</div>
+  <div class="blk">${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}${pct(count(byGen[g]), byGen[g].length)}</b><div class="mos" aria-hidden="true">${byGen[g].map(p => `<i class="${has(p.dex) ? 'y ' : ''}${none(p.dex) ? 'x' : ''}"></i>`).join('')}</div></a>`).join('')}</div>
   <p class="dim tip">* No Art Rare or higher card in Japanese or Chinese yet. Any card you own counts.</p>
   <p class="foot">Pokémon and card images belong to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is an unofficial fan project.</p></div>`;
 }
 function menu() {
-  return `<h1 style="margin-bottom:10px">Generations</h1>${GENS.map(g => { const n = count(byGen[g]), t = byGen[g].length; return `<a class="row" href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b>${frac(n, t)}${NEXT}${bar(n, t)}</a>`; }).join('')}`;
+  return `<h1 style="margin-bottom:10px">Generations</h1>${GENS.map(g => { const n = count(byGen[g]), t = byGen[g].length; return `<a class="row" href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b><span>${frac(n, t)}${pct(n, t)}</span>${NEXT}${bar(n, t)}</a>`; }).join('')}`;
 }
 let show = 'All'; // the filter on the generation pages, kept while moving between them
 const SHOW = { All: () => true, Collected: p => has(p.dex), Missing: p => !has(p.dex) };
@@ -136,7 +138,7 @@ function generation(g) {
   const list = byGen[g], n = count(list), seen = list.filter(SHOW[show]);
   return `<div class="gen" style="--c:var(--g${g})">
   <a class="back" href="#/gen">${PREV}Generations</a>
-  <div class="head" style="margin-bottom:12px"><h1>${genName(g)}</h1><span style="font-size:30px;line-height:1.1">${frac(n, list.length)}</span></div>${bar(n, list.length)}
+  <div class="head" style="margin-bottom:12px"><h1>${genName(g)}</h1><span class="tally">${frac(n, list.length)}${pct(n, list.length)}</span></div>${bar(n, list.length)}
   <div class="show" role="group" aria-label="Show">${Object.keys(SHOW).map(k => `<button data-show="${k}" aria-pressed="${k === show}">${k}</button>`).join('')}</div>
   ${seen.length ? '' : `<p class="dim none">${show === 'Missing' ? 'You have every Pokémon in this generation.' : 'Nothing collected in this generation yet.'}</p>`}<div class="grid tiles">${seen.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
   </div>`;
@@ -245,7 +247,7 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (!dex.length) return;
   const r = route(), key = r.k, over = mine.first ? 0 : r.pop || r.d, at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
-  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
+  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary<span>${frac(count(dex), dex.length)}${pct(count(dex), dex.length)}</span></a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}<span>${frac(count(byGen[g]), byGen[g].length)}${pct(count(byGen[g]), byGen[g].length)}</span></a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   tabs(at, r.g);
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
