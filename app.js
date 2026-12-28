@@ -119,15 +119,27 @@ const frac = (a, b) => `<span class="n">${a}<span> / ${b}</span></span>`;
 const pct = (a, b) => { const v = 100 * a / b; return `<small class="pct">${v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)}%</small>`; };
 const bar = (a, b) => `<div class="bar"><i style="width:${100 * a / b}%"></i></div>`;
 
-function summary() {
+// The top of the Summary, shared by its two views: every Pokémon, or the cards collected.
+function summaryHead(view) {
   const n = count(dex);
   return `<div class="sum"><div class="head"><h1>Dex Binder</h1>${API ? `<div class="accts"><a class="acct" href="#/account">${esc(mine.name || 'Sign in')}</a>${owner() ? '<a class="acct" href="#/no-art-rare">No Art Rare</a>' : ''}</div>` : ''}</div>
   <div class="big">${n}<span> / ${dex.length}</span>${pct(n, dex.length)}</div>
   <p class="dim left">${n === dex.length ? 'Your binder is complete' : `${dex.length - n} Pokémon still to find`}</p>
   ${mine.uid && isOff ? '<p class="tip">Saved on this device. It will sync when you’re back online.</p>' : API && owned.size && !mine.uid ? '<p class="tip">These cards are only on this device. <a href="#/account" class="lnk">Sign in</a> to see them on your others.</p>' : ''}
+  <div class="show" role="group" aria-label="View">${[['#/', 'Pokémon'], ['#/cards', 'My cards']].map(([to, name]) => `<a href="${to}"${name === view ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</div>`;
+}
+function summary() {
+  return `${summaryHead('Pokémon')}
   <div class="blk">${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}${pct(count(byGen[g]), byGen[g].length)}</b><div class="mos" aria-hidden="true">${byGen[g].map(p => `<i class="${has(p.dex) ? 'y ' : ''}${none(p.dex) ? 'x' : ''}"></i>`).join('')}</div></a>`).join('')}</div>
   <p class="dim tip">* No Art Rare or higher card in Japanese or Chinese yet. Any card you own counts.</p>
   <p class="foot">Pokémon and card images belong to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is an unofficial fan project.</p></div>`;
+}
+// Every collected card, one tile each. "I have a card for this one" has no card picture, so it keeps the Pokémon's.
+function myCards() {
+  const tile = (p, c) => `<a class="t" href="#/cards/${p.dex}" aria-label="${esc(`${pad(p.dex)} ${p.name}${c ? `, ${c.rarity}, set ${c.set}, ${c.number}` : ''}`)}">${c ? `<div class="c">${face(c)}</div>` : `<div class="stand"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"></div>`}<div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`;
+  const tiles = p => [...(cardsOf.get(p.dex) || []).filter(c => owned.has(c.id)).map(c => tile(p, c)), ...(owned.has(anyId(p.dex)) ? [tile(p)] : [])];
+  const groups = GENS.map(g => { const list = byGen[g].flatMap(tiles); return list.length ? `<h2>${genName(g)}<span>${list.length} card${list.length === 1 ? '' : 's'}</span></h2><div class="grid tiles">${list.join('')}</div>` : ''; }).join('');
+  return `${summaryHead('My cards')}<div class="mine">${groups || '<p class="dim none">No cards yet. The cards you tick will show up here.</p>'}</div></div>`;
 }
 function menu() {
   return `<h1 style="margin-bottom:10px">Generations</h1>${GENS.map(g => { const n = count(byGen[g]), t = byGen[g].length; return `<a class="row" href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b><span>${frac(n, t)}${pct(n, t)}</span>${NEXT}${bar(n, t)}</a>`; }).join('')}`;
@@ -191,6 +203,7 @@ function route() {
   const [, a, b, c] = location.hash.split('/');
   const g = +b, d = +c;
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
+  if (a === 'cards') return { k: a, pop: byDex.has(g) ? g : 0 };
   if (a === 'no-art-rare' && owner()) return { k: a, pop: byDex.has(g) && noArt(g) ? g : 0 };
   return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : '' };
 }
@@ -198,7 +211,7 @@ function route() {
 function tabs(at, g) {
   const tab = $('tab');
   if (!tab.firstChild) tab.innerHTML = `<a href="#/">${I_SUM}<b>Summary</b></a><div class="gs">${GENS.map(n => `<a href="#/gen/${n}" data-g="${n}" aria-label="Generation ${n}, ${REGIONS[n]}"><img src="art/${FACES[n]}.webp" alt="" width="44" height="44"><b>${NUMERALS[n]}</b></a>`).join('')}</div>`;
-  const now = g ? tab.querySelector(`[data-g="${g}"]`) : at === '' ? tab.firstChild : null, was = tab.querySelector('[aria-current]');
+  const now = g ? tab.querySelector(`[data-g="${g}"]`) : at === '' || at === 'cards' ? tab.firstChild : null, was = tab.querySelector('[aria-current]');
   if (now === was) return;
   was?.removeAttribute('aria-current'); now?.setAttribute('aria-current', 'page');
   if (g) { const row = now.parentNode; row.scrollTo({ left: now.offsetLeft - (row.clientWidth - now.offsetWidth) / 2, behavior: was && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
@@ -247,14 +260,14 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (!dex.length) return;
   const r = route(), key = r.k, over = mine.first ? 0 : r.pop || r.d, at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
-  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary<span>${frac(count(dex), dex.length)}${pct(count(dex), dex.length)}</span></a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}<span>${frac(count(byGen[g]), byGen[g].length)}${pct(count(byGen[g]), byGen[g].length)}</span></a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
+  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '' || at === 'cards')}>${I_SUM}Summary<span>${frac(count(dex), dex.length)}${pct(count(dex), dex.length)}</span></a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}<span>${frac(count(byGen[g]), byGen[g].length)}${pct(count(byGen[g]), byGen[g].length)}</span></a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   tabs(at, r.g);
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main');
   const f = same && document.activeElement?.closest('[data-card],[data-only],[data-show],.t,.list a'), focus = f && (f.dataset.show ? `[data-show="${f.dataset.show}"]` : f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
-  main.innerHTML = mine.first ? account() : r.g ? generation(r.g) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
-  document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
+  main.innerHTML = mine.first ? account() : r.g ? generation(r.g) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : at === 'cards' ? myCards() : summary();
+  document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : at === 'cards' ? 'My cards · ' : '') + 'Dex Binder';
   if (same) { if (focus) main.querySelector(focus)?.focus({ preventScroll: true }); }
   else { shown = key; scrollTo(0, scrolls[key] || 0); }
   popup(over);
