@@ -27,6 +27,9 @@ const I_GEN = '<svg width="18" height="18" fill="currentColor" aria-hidden="true
 const anyId = d => 'dex-' + d;
 const has = d => owned.has(anyId(d)) || (cardsOf.get(d) || []).some(c => owned.has(c.id));
 const none = d => !cardsOf.has(d); // no qualifying card exists yet, shown with an *
+const BELOW = ['S', 'Promo']; // shiny and full-art promo cards, listed only for Pokémon with nothing of Art Rare or higher
+const noArt = d => (cardsOf.get(d) || []).every(c => BELOW.includes(c.rarity));
+const owner = () => !!cfg.owner && mine.uid === cfg.owner && !mine.first; // hides the link and page from others; what it lists is public card data
 const count = list => list.reduce((n, p) => n + has(p.dex), 0);
 // Ticks are saved in this browser first. Signed in, they wait in `todo` until the server has them, so they survive being offline.
 function blank() { return { uid: '', name: '', auth: null, first: false, cards: [], todo: {} }; }
@@ -113,7 +116,7 @@ const bar = (a, b) => `<div class="bar"><i style="width:${100 * a / b}%"></i></d
 
 function summary() {
   const n = count(dex);
-  return `<div class="sum"><div class="head"><h1>Dex Binder</h1>${API ? `<a class="acct" href="#/account">${esc(mine.name || 'Sign in')}</a>` : ''}</div>
+  return `<div class="sum"><div class="head"><h1>Dex Binder</h1>${API ? `<div class="accts"><a class="acct" href="#/account">${esc(mine.name || 'Sign in')}</a>${owner() ? '<a class="acct" href="#/no-art-rare">No Art Rare</a>' : ''}</div>` : ''}</div>
   <div class="big">${n}<span> / ${dex.length}</span></div>
   <p class="dim left">${n === dex.length ? 'Your binder is complete' : `${dex.length - n} Pokémon still to find`}</p>
   ${mine.uid && isOff ? '<p class="tip">Saved on this device. It will sync when you’re back online.</p>' : API && owned.size && !mine.uid ? '<p class="tip">These cards are only on this device. <a href="#/account" class="lnk">Sign in</a> to see them on your others.</p>' : ''}
@@ -149,6 +152,13 @@ function card(c) {
   const on = owned.has(c.id);
   return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}"><div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
 }
+function noArtRare() {
+  const all = dex.filter(p => noArt(p.dex)), bare = all.filter(p => none(p.dex)).length;
+  const kind = d => none(d) ? 'No card' : [...new Set(cardsOf.get(d).map(c => c.rarity === 'S' ? 'Shiny' : 'Promo'))].join(', ');
+  return `<div class="na"><a class="back" href="#/">${PREV}Summary</a><div class="head"><h1>No Art Rare or higher</h1><span class="n" style="font-size:26px">${all.length}</span></div>
+  <p class="dim tip">${bare} have no card that qualifies. The other ${all.length - bare} have only a shiny or full-art promo card.</p>
+  ${GENS.map(g => { const list = all.filter(p => p.gen === g); return list.length ? `<h2>${genName(g)}<span>${list.length} of ${byGen[g].length}</span></h2><div class="list">${list.map(p => `<a href="#/gen/${g}/${p.dex}"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="44" height="44"><span class="dim">${pad(p.dex)}</span><b>${esc(p.name)}</b><span class="dim">${kind(p.dex)}</span></a>`).join('')}</div>` : ''; }).join('')}</div>`;
+}
 function account() {
   const back = `<a class="back" href="#/">${PREV}Summary</a>`, err = '<p class="err" role="alert" hidden></p>';
   const field = (label, name, auto, extra = '') => `<label>${label}<input name="${name}" type="password" autocomplete="${auto}" required ${extra}></label>`;
@@ -172,22 +182,22 @@ function route() {
   const [, a, b, c] = location.hash.split('/');
   const g = +b, d = +c;
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
-  return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : '' };
+  return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : a === 'no-art-rare' && owner() ? a : '' };
 }
 function render(quiet) { // quiet: a background sync, which must not wipe a form someone is filling in
   if (!dex.length) return;
   const r = route(), key = r.k + (r.d && !wide.matches ? '/' + r.d : ''), at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
-  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>` : ''}`;
+  $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   $('tab').innerHTML = `<a href="#/"${cur(at === '')}>${I_SUM}Summary</a><a href="#/gen"${cur(at === 'gen')}>${I_GEN}Generations</a>`;
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
   const samePane = same && main.dataset.d === String(r.d || '');
   const f = same && document.activeElement?.closest('[data-card],.t'), focus = f && (f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a.t[href="${f.getAttribute('href')}"]`);
-  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : summary();
+  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
   main.dataset.d = r.d || '';
-  document.title = (r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : '') + 'Dex Binder';
+  document.title = (r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
   if (same) {
     if (main.querySelector('.l')) main.querySelector('.l').scrollTop = inner[0];
     if (samePane && main.querySelector('.r0')) main.querySelector('.r0').scrollTop = inner[1];
