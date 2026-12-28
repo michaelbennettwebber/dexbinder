@@ -13,6 +13,8 @@ const FACES = [0, 94, 197, 384, 466, 623, 700, 806, 892, 979]; // the Pokémon t
 const LANGS = [['Japanese', ['ja']], ['Chinese', ['zh-tw', 'zh-cn']]];
 const STORE = 'dexbinder';
 
+const touch = matchMedia('(max-width:699px),(pointer:coarse)'); // here a tap enlarges a card and a double tap ticks it
+
 let dex = [], byDex = new Map(), byGen = {}, cardsOf = new Map();
 let owned = new Set(), mine = blank(); // mine: this browser's copy of the collection
 
@@ -145,12 +147,13 @@ function pokemon(d) {
   }).join('');
   const other = !cards.length || any
     ? `<p class="dim tip">${cards.length ? '' : '* This Pokémon has no Art Rare or higher card in Japanese or Chinese yet, so any card you own counts.'}</p><div class="form"><button class="btn alt" data-card="${anyId(d)}" aria-pressed="${any}">${any ? 'Remove from my binder' : 'I have a card for this one'}</button></div>` : '';
-  return `<div class="hero"><div><span class="dim">${pad(d)}</span><h1>${esc(p.name)}${none(d) ? '*' : ''}</h1><p class="${got ? 'got' : 'dim'}">${got ? 'In your binder' : cards.length ? 'Tap a card you own' : 'Not in your binder'}</p></div><img src="art/${d}.webp" alt=""></div>${groups}${other}`;
+  return `<div class="hero"><div><span class="dim">${pad(d)}</span><h1>${esc(p.name)}${none(d) ? '*' : ''}</h1><p class="${got ? 'got' : 'dim'}">${got ? 'In your binder' : cards.length ? (touch.matches ? 'Double-tap a card you own' : 'Click a card you own') : 'Not in your binder'}</p></div><img src="art/${d}.webp" alt=""></div>${groups}${other}`;
 }
 const PRINT = { ja: 'Japanese', en: 'English', de: 'German' }; // the picture is this language's print of the same card
+const face = c => `<div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>`;
 function card(c) {
   const on = owned.has(c.id);
-  return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}"><div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
+  return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}">${face(c)}${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
 }
 let only = 'All'; // the filter on the No Art Rare page
 function noArtRare() {
@@ -198,7 +201,7 @@ function tabs(at, g) {
 // A Pokémon opened over the page it was tapped on. It has its own address, one step below that page, so Back closes it too.
 function popup(d) {
   const pop = $('pop');
-  if (!d) { if (pop.open) { pop.close(); $('main').querySelector(`a[href="${pop.dataset.from}"]`)?.focus({ preventScroll: true }); } return; }
+  if (!d) { $('big').close(); if (pop.open) { pop.close(); $('main').querySelector(`a[href="${pop.dataset.from}"]`)?.focus({ preventScroll: true }); } return; }
   const same = pop.open && pop.dataset.d === String(d), box = pop.firstElementChild, top = same ? box.scrollTop : 0;
   const card = same && document.activeElement?.closest('#pop [data-card]')?.dataset.card;
   pop.dataset.d = d; pop.dataset.from = location.hash; pop.style.setProperty('--c', `var(--g${byDex.get(d).gen})`); pop.setAttribute('aria-label', byDex.get(d).name);
@@ -206,6 +209,30 @@ function popup(d) {
   if (!pop.open) pop.showModal();
   box.scrollTop = top;
   if (card) box.querySelector(`[data-card="${CSS.escape(card)}"]`)?.focus({ preventScroll: true });
+  if ($('big').open) enlarge($('big').dataset.id);
+}
+// One card, enlarged over the overlay on phones.
+const cardById = id => (cardsOf.get(+$('pop').dataset.d) || []).find(c => c.id === id);
+function enlarge(id) {
+  const big = $('big'), c = $('pop').open && cardById(id);
+  if (!c) return;
+  const on = owned.has(id), what = `${c.rarity}, set ${c.set}, ${c.number}`;
+  big.dataset.id = id; big.style.setProperty('--c', $('pop').style.getPropertyValue('--c')); big.setAttribute('aria-label', what);
+  big.innerHTML = `<button class="close" data-do="shrink" aria-label="Close">${CROSS}</button>
+  <div class="c" data-big aria-pressed="${on}">${face(c)}${on ? TICK : ''}</div>
+  <p><b>${esc(c.rarity)}</b> <span class="dim">${esc(c.set)} ${esc(c.number)}</span></p>
+  <p class="${on ? 'got' : 'dim'}">${on ? 'In your binder. Double-tap to remove.' : 'Double-tap to tick it off'}</p>
+  <button class="sr" data-card="${esc(id)}">${on ? 'Remove from my binder' : 'Add to my binder'}</button>`;
+  if (!big.open) big.showModal();
+}
+function shrink() { const big = $('big'); if (!big.open) return; big.close(); $('pop').querySelector(`[data-card="${CSS.escape(big.dataset.id)}"]`)?.focus({ preventScroll: true }); }
+$('big').addEventListener('click', e => { if (!e.target.closest('[data-big],button')) shrink(); });
+let last = { id: '', at: 0 }, tapTimer;
+function tap(id, once) { // `once` runs if no second tap follows
+  clearTimeout(tapTimer);
+  if (last.id === id && Date.now() - last.at < 320) { last = { id: '', at: 0 }; return toggle(id); }
+  last = { id, at: Date.now() };
+  if (once) tapTimer = setTimeout(once, 320);
 }
 let tapped = false; // opened from the page behind, so closing can go back instead of adding to the history
 function closePopup() { if (tapped) history.back(); else location.hash = location.hash.replace(/\/\d+$/, ''); tapped = false; }
@@ -236,8 +263,10 @@ let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
   if (e.target.closest('.list a,.t')) tapped = true;
-  const b = e.target.closest('[data-card],[data-do],[data-only]'); if (!b) return;
-  if (b.dataset.card) return toggle(b.dataset.card);
+  const b = e.target.closest('[data-card],[data-do],[data-only],[data-big]'); if (!b) return;
+  if ('big' in b.dataset) return tap($('big').dataset.id);
+  if (b.dataset.card) return touch.matches && b.matches('.c') ? tap(b.dataset.card, () => enlarge(b.dataset.card)) : toggle(b.dataset.card);
+  if (b.dataset.do === 'shrink') return shrink();
   if (b.dataset.only) { only = b.dataset.only; return render(); }
   if (b.dataset.do === 'close') return closePopup();
   if (b.dataset.do === 'reload') return location.reload();
