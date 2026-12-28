@@ -302,6 +302,29 @@ document.addEventListener('submit', async e => {
 });
 // A card picture that fails to load falls back to the same frame as a card without one.
 document.addEventListener('error', e => { const f = e.target.closest?.('.c .f'); if (f) { f.classList.add('np'); f.textContent = 'No picture yet'; } }, true);
+/* ---------- pull to refresh ---------- */
+// Only for the iPhone home-screen app, which has none of its own. Browsers and Android already do this.
+if (navigator.standalone) {
+  const pull = $('pull'), FAR = 90; // how far down counts as a refresh
+  let from = null, dist = 0, busy = false;
+  const draw = () => { pull.hidden = dist <= 0; pull.classList.toggle('ready', dist >= FAR); pull.style.transform = `translate(-50%,${Math.min(dist, FAR + 30) * .6 - 44}px)`; pull.firstElementChild.style.transform = `rotate(${dist * 3}deg)`; };
+  const stop = () => { from = null; dist = 0; draw(); };
+  addEventListener('touchstart', e => { from = !busy && e.touches.length === 1 && scrollY <= 0 && !document.querySelector('dialog[open]') && !e.target.closest('#tab') ? e.touches[0] : null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!from) return;
+    const dx = e.touches[0].clientX - from.clientX, dy = e.touches[0].clientY - from.clientY;
+    if (e.touches.length > 1 || scrollY > 0 || !dist && Math.abs(dx) > Math.abs(dy)) return stop();
+    dist = Math.max(0, dy - 10); draw();
+  }, { passive: true });
+  addEventListener('touchcancel', () => { if (!busy) stop(); });
+  addEventListener('touchend', async () => {
+    if (!from) return;
+    if (dist < FAR) return stop();
+    from = null; busy = true; dist = FAR; draw(); pull.classList.add('busy');
+    try { await fetch('./', { cache: 'reload' }); location.reload(); } // fetched first, so being offline doesn't end on an error page
+    catch { busy = false; pull.classList.remove('busy'); stop(); toast('You’re offline. Try again when you have a connection.'); }
+  });
+}
 /* ---------- start ---------- */
 async function start() {
   const get = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
