@@ -3,7 +3,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const pad = n => String(n).padStart(2, '0');
 const cfg = window.DEX_CONFIG || {};
-const API = cfg.url && cfg.publishableKey ? cfg.url + '/rest/v1/rpc/' : '';
+const API = cfg.url && cfg.publishableKey ? cfg.url : '';
+const LOGIN = '@dexbinder.michaelbwebber.com'; // added to the login name, so nobody types an email
 const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const REGIONS = ['', 'Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const genName = g => `<span class="gn">Generation ${g} <span>| ${REGIONS[g]}</span></span>`;
@@ -28,27 +29,43 @@ const has = d => owned.has(anyId(d)) || (cardsOf.get(d) || []).some(c => owned.h
 const none = d => !cardsOf.has(d); // no qualifying card exists yet, shown with an *
 const count = list => list.reduce((n, p) => n + has(p.dex), 0);
 // Ticks are saved in this browser first. Signed in, they wait in `todo` until the server has them, so they survive being offline.
-function blank() { return { token: '', name: '', cards: [], todo: {} }; }
+function blank() { return { uid: '', name: '', auth: null, first: false, cards: [], todo: {} }; }
 function read() { try { const m = JSON.parse(localStorage.getItem(STORE)); return m && Array.isArray(m.cards) ? { ...blank(), ...m } : null; } catch { return null; } }
 function use(m) { mine = m; owned = new Set(m.cards); }
 function write() { mine.cards = [...owned]; try { localStorage.setItem(STORE, JSON.stringify(mine)); return true; } catch { return false; } }
 
-async function rpc(name, body) {
-  const r = await fetch(API + name, { method: 'POST', headers: { apikey: cfg.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(name + ' ' + r.status);
-  return r.status === 204 ? null : r.json();
+async function call(path, body, { method = 'POST', bearer } = {}) {
+  const r = await fetch(API + path, { method, headers: { apikey: cfg.publishableKey, 'content-type': 'application/json', ...(bearer && { authorization: 'Bearer ' + bearer }) }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error(path), { status: r.status, code: j?.error_code || j?.code });
+  return j;
 }
+const pass = (name, password) => call('/auth/v1/token?grant_type=password', { email: name.toLowerCase() + LOGIN, password });
+const keys = j => ({ access: j.access_token, refresh: j.refresh_token, until: Date.now() + j.expires_in * 1000 });
+// A current access token. Only one tab renews at a time, because each refresh token works once.
+async function bearer() {
+  if (mine.auth.until > Date.now() + 60000) return mine.auth.access;
+  const uid = mine.uid, renew = async () => {
+    if (!same(uid)) throw new Error('changed');
+    if (mine.auth.until > Date.now() + 60000) return mine.auth.access;
+    const j = await call('/auth/v1/token?grant_type=refresh_token', { refresh_token: mine.auth.refresh });
+    if (!same(uid)) throw new Error('changed');
+    mine.auth = keys(j); write(); return mine.auth.access;
+  };
+  return navigator.locks ? navigator.locks.request('dexbinder-renew', renew) : renew();
+}
+const rpc = async (name, body) => call('/rest/v1/rpc/' + name, body, { bearer: await bearer() });
 function toggle(id) {
   use(read() || mine); // another tab may have changed it
   const on = !owned.has(id);
   on ? owned.add(id) : owned.delete(id);
-  if (mine.token) mine.todo[id] = on;
-  if (!write()) toast(mine.token ? 'This browser isn’t keeping your cards, so stay online while you tick.' : 'This browser isn’t keeping your cards. Sign in so you don’t lose them.');
+  if (mine.uid) mine.todo[id] = on;
+  if (!write()) toast(mine.uid ? 'This browser isn’t keeping your cards, so stay online while you tick.' : 'This browser isn’t keeping your cards. Sign in so you don’t lose them.');
   render(); sync();
 }
 let syncing = null, again = false;
 function sync() {
-  if (!API || !mine.token) return;
+  if (!API || !mine.uid) return;
   if (syncing) { again = true; return syncing; }
   return syncing = (async () => {
     try { do { again = false; await exchange(); } while (again); offline(false); } catch { offline(true); }
@@ -56,31 +73,35 @@ function sync() {
   })();
 }
 // The stored copy, unless this tab has since signed in or out: then the caller stops.
-function same(token) { const m = read(); if (m) use(m); return mine.token === token; }
+function same(uid) { const m = read(); if (m) use(m); return mine.uid === uid; }
 async function exchange() {
-  const token = mine.token, sent = { ...mine.todo }, ids = Object.keys(sent);
-  if (!token) return;
-  if (ids.length) {
-    const res = await rpc('dexbinder_put', { token, add_ids: ids.filter(i => sent[i]), remove_ids: ids.filter(i => !sent[i]) });
-    if (!same(token)) return;
-    if (res.error === 'session') return expired();
-    for (const i of ids) if (mine.todo[i] === sent[i]) delete mine.todo[i];
-    write();
+  const uid = mine.uid, sent = { ...mine.todo }, ids = Object.keys(sent);
+  if (!uid) return;
+  try {
+    if (ids.length) {
+      await rpc('dexbinder_cards_put', { add_ids: ids.filter(i => sent[i]), remove_ids: ids.filter(i => !sent[i]) });
+      if (!same(uid)) return;
+      for (const i of ids) if (mine.todo[i] === sent[i]) delete mine.todo[i];
+      write();
+    }
+    const got = await rpc('dexbinder_cards_get', {});
+    if (!same(uid)) return;
+    const next = new Set(got);
+    for (const [i, on] of Object.entries(mine.todo)) on ? next.add(i) : next.delete(i);
+    if (next.size !== owned.size || [...next].some(i => !owned.has(i))) { owned = next; write(); render(); }
+  } catch (e) {
+    if (!same(uid)) return;
+    if (e.status === 401 || e.status === 403 || e.status === 400 && /refresh|session/.test(e.code || '')) return expired();
+    throw e;
   }
-  const got = await rpc('dexbinder_get', { token });
-  if (!same(token)) return;
-  if (!got) return expired();
-  const next = new Set(got.cards);
-  for (const [i, on] of Object.entries(mine.todo)) on ? next.add(i) : next.delete(i);
-  if (next.size !== owned.size || [...next].some(i => !owned.has(i))) { owned = next; write(); render(); }
 }
-function expired() { // signed out elsewhere, for example after a password reset; ticks not yet sent stay on this device
+function expired() { // the login has ended, for example after a password reset; ticks not yet sent stay on this device
   use({ ...blank(), cards: Object.keys(mine.todo).filter(i => mine.todo[i]) }); write(); render();
   toast('You’ve been signed out. Sign in again to see your collection.');
 }
-function signedIn(res) { // cards ticked before signing in join the account
-  const guest = mine.token ? [] : (read() || mine).cards;
-  use({ token: res.token, name: res.username, cards: guest, todo: Object.fromEntries(guest.map(i => [i, true])) });
+function signedIn(j, name) { // cards ticked before signing in join the account
+  const guest = mine.uid ? [] : (read() || mine).cards;
+  use({ ...blank(), uid: j.user.id, name, auth: keys(j), first: !j.user.user_metadata?.pw_set, cards: guest, todo: Object.fromEntries(guest.map(i => [i, true])) });
   loading = true; write(); return sync();
 }
 let isOff = false, loading = false; // loading: just signed in, the account's cards aren't here yet
@@ -95,7 +116,7 @@ function summary() {
   return `<div class="sum"><div class="head"><h1>Dex Binder</h1>${API ? `<a class="acct" href="#/account">${esc(mine.name || 'Sign in')}</a>` : ''}</div>
   <div class="big">${n}<span> / ${dex.length}</span></div>
   <p class="dim left">${n === dex.length ? 'Your binder is complete' : `${dex.length - n} Pokémon still to find`}</p>
-  ${mine.token && isOff ? '<p class="tip">Saved on this device. It will sync when you’re back online.</p>' : API && owned.size && !mine.token ? '<p class="tip">These cards are only on this device. <a href="#/account" class="lnk">Sign in</a> to see them on your others.</p>' : ''}
+  ${mine.uid && isOff ? '<p class="tip">Saved on this device. It will sync when you’re back online.</p>' : API && owned.size && !mine.uid ? '<p class="tip">These cards are only on this device. <a href="#/account" class="lnk">Sign in</a> to see them on your others.</p>' : ''}
   <div class="blk">${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b><div class="mos" aria-hidden="true">${byGen[g].map(p => `<i class="${has(p.dex) ? 'y ' : ''}${none(p.dex) ? 'x' : ''}"></i>`).join('')}</div></a>`).join('')}</div>
   <p class="dim tip">* No Art Rare or higher card in Japanese or Chinese yet. Any card you own counts.</p>
   <p class="foot">Pokémon and card images belong to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is an unofficial fan project.</p></div>`;
@@ -128,24 +149,21 @@ function card(c) {
   const on = owned.has(c.id);
   return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}"><div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
 }
-let mode = 'in', recovery = ''; // recovery: a new code, shown until the person says they've saved it
-const FORMS = { in: ['Sign in', 'Sign in'], up: ['Create your account', 'Create account'], code: ['Use your recovery code', 'Save new password'] };
 function account() {
-  const back = `<a class="back" href="#/">${PREV}Summary</a>`;
-  if (recovery) return `<h1>Save your recovery code</h1><p class="tip">We don’t ask for your email, so this code is the only way back in if you forget your password. Keep it somewhere safe.</p>
-    <p class="code">${esc(recovery)}</p><div class="form"><button class="btn" data-do="copy">Copy code</button><button class="btn alt" data-do="saved">I’ve saved it</button></div>`;
-  if (mine.token) return `${back}<h1>${esc(mine.name)}</h1><p class="dim tip">Sign in with this username on your other devices to see and update the same collection.</p>
+  const back = `<a class="back" href="#/">${PREV}Summary</a>`, err = '<p class="err" role="alert" hidden></p>';
+  const field = (label, name, auto, extra = '') => `<label>${label}<input name="${name}" type="password" autocomplete="${auto}" required ${extra}></label>`;
+  const fresh = field('New password', 'next', 'new-password', 'minlength="8" maxlength="72"') + field('New password again', 'again', 'new-password');
+  if (mine.first) return `<h1>Choose your password</h1><form class="form" data-form="first"><p class="dim">Welcome, ${esc(mine.name)}. Your login was set up for you, so pick a password only you know. Use at least 8 characters.</p>
+    ${fresh}${err}<button class="btn">Save and start</button><button type="button" class="lnk" data-do="signout">Sign out</button></form>`;
+  if (mine.uid) return `${back}<h1>${esc(mine.name)}</h1><p class="dim tip">Sign in with this name on your other devices to see and update the same collection.</p>
     <div class="form"><button class="btn" data-do="signout">Sign out</button></div>
-    <details><summary class="lnk">Delete my account</summary><form class="form" data-form="delete"><p>This deletes your account and collection for good, on every device.</p>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label><p class="err" role="alert" hidden></p><button class="btn alt">Delete my account</button></form></details>`;
-  const n = owned.size, fresh = mode !== 'in';
-  return `${back}<h1>${FORMS[mode][0]}</h1><form class="form" data-form="${mode}">
-  ${mode === 'code' ? '<p class="dim">You got this code when you created your account. You’ll be signed out on your other devices.</p>' : n ? `<p class="dim">The ${n === 1 ? 'card' : n + ' cards'} ticked on this device will be added to your account.</p>` : ''}
-  <label>Username<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="20"${mode === 'up' ? ' pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or underscores"' : ''}>${mode === 'up' ? '<small class="dim">3 to 20 letters, numbers or underscores</small>' : ''}</label>
-  ${mode === 'code' ? '<label>Recovery code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>' : ''}
-  <label>${mode === 'code' ? 'New password' : 'Password'}<input name="password" type="password" autocomplete="${fresh ? 'new-password' : 'current-password'}"${fresh ? ' minlength="8"' : ''} maxlength="72" required>${fresh ? '<small class="dim">At least 8 characters</small>' : ''}</label>
-  <p class="err" role="alert" hidden></p><button class="btn">${FORMS[mode][1]}</button>
-  ${mode === 'in' ? '<button type="button" class="btn alt" data-mode="up">Create an account</button><button type="button" class="lnk" data-mode="code">Forgot your password?</button>' : '<button type="button" class="lnk" data-mode="in">Back to sign in</button>'}</form>`;
+    <details><summary class="lnk">Change my password</summary><form class="form" data-form="change">${field('Current password', 'password', 'current-password')}${fresh}${err}<button class="btn alt">Change password</button></form></details>`;
+  const n = owned.size;
+  return `${back}<h1>Sign in</h1><form class="form" data-form="in">
+  ${n ? `<p class="dim">The ${n === 1 ? 'card' : n + ' cards'} ticked on this device will be added to your account.</p>` : ''}
+  <label>Login name<input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+  ${field('Password', 'password', 'current-password')}${err}<button class="btn">Sign in</button>
+  <p class="dim">Need a login, or forgot your password? Ask whoever runs this site.</p></form>`;
 }
 
 /* ---------- routing ---------- */
@@ -162,11 +180,11 @@ function render() {
   const cur = on => on ? ' aria-current="page"' : '';
   $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>` : ''}`;
   $('tab').innerHTML = `<a href="#/"${cur(at === '')}>${I_SUM}Summary</a><a href="#/gen"${cur(at === 'gen')}>${I_GEN}Generations</a>`;
-  if (loading && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
+  if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
   const samePane = same && main.dataset.d === String(r.d || '');
   const f = same && document.activeElement?.closest('[data-card],.t'), focus = f && (f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a.t[href="${f.getAttribute('href')}"]`);
-  main.innerHTML = r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : summary();
+  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : summary();
   main.dataset.d = r.d || '';
   document.title = (r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : '') + 'Dex Binder';
   if (same) {
@@ -177,44 +195,41 @@ function render() {
 }
 addEventListener('scroll', () => { if (shown !== null) scrolls[shown] = scrollY; }, { passive: true });
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-addEventListener('hashchange', () => { const from = shown; if (route().k !== 'account') mode = 'in'; render(); if (shown !== from) $('main').focus({ preventScroll: true }); });
+addEventListener('hashchange', () => { const from = shown; render(); if (shown !== from) $('main').focus({ preventScroll: true }); });
 wide.addEventListener('change', render);
 
 /* ---------- actions ---------- */
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-card],[data-mode],[data-do]'); if (!b) return;
+  const b = e.target.closest('[data-card],[data-do]'); if (!b) return;
   if (b.dataset.card) return toggle(b.dataset.card);
-  if (b.dataset.mode) { mode = b.dataset.mode; render(); $('main').querySelector('input')?.focus(); return; }
   if (b.dataset.do === 'reload') return location.reload();
-  if (b.dataset.do === 'copy') { try { await navigator.clipboard.writeText(recovery); toast('Code copied. Keep it somewhere safe.'); } catch { getSelection().selectAllChildren(document.querySelector('.code')); toast('Press copy to save the code.'); } return; }
-  if (b.dataset.do === 'saved') { recovery = ''; location.hash = '#/'; return; }
   if (b.dataset.do === 'signout') {
     b.disabled = true; await sync();
     if (Object.keys(mine.todo).length) { b.disabled = false; return toast('Some cards haven’t synced yet. Get online first so you don’t lose them.'); }
-    rpc('dexbinder_logout', { token: mine.token }).catch(() => {});
+    call('/auth/v1/logout?scope=local', {}, { bearer: mine.auth.access }).catch(() => {});
     use(blank()); write(); location.hash = '#/'; toast('You’re signed out.');
   }
 });
-const WHY = { wrong: 'That username and password don’t match.', locked: 'Too many wrong tries. Wait 15 minutes, then try again.', taken: 'That username is taken. Try another.',
-  username: 'Use 3 to 20 letters, numbers or underscores.', password: 'Use at least 8 characters, and no more than 72.', code: 'That username and recovery code don’t match.',
-  busy: 'We can’t create new accounts right now. Try again in an hour.', session: 'You’ve been signed out. Sign in again first.' };
+const WHY = { invalid_credentials: 'That login name and password don’t match.', over_request_rate_limit: 'Too many tries. Wait a few minutes, then try again.', weak_password: 'That password is too easy to guess. Try another.',
+  same_password: 'Choose a password that’s different from your current one.', reauthentication_needed: 'Sign out and in again, then change it.', again: 'The two new passwords don’t match.', name: 'Type just your login name, without an @.' };
 document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
-  const m = f.dataset.form, btn = f.querySelector('.btn'), err = f.querySelector('.err'), v = Object.fromEntries(new FormData(f)), username = (v.username || '').trim(), password = v.password;
+  const m = f.dataset.form, btn = f.querySelector('.btn'), err = f.querySelector('.err'), v = Object.fromEntries(new FormData(f)), name = (v.username || '').trim();
+  const fail = code => { btn.disabled = false; err.hidden = false; err.textContent = m === 'change' && code === 'invalid_credentials' ? 'That’s not your current password.' : WHY[code] || 'That didn’t go through. Check your connection and try again.'; };
   btn.disabled = true; err.hidden = true;
-  let res;
   try {
-    res = m === 'in' ? await rpc('dexbinder_login', { username, password }) : m === 'up' ? await rpc('dexbinder_signup', { username, password })
-      : m === 'code' ? await rpc('dexbinder_recover', { username, code: v.code, password }) : await rpc('dexbinder_delete_account', { token: mine.token, password });
-  } catch { res = { error: 'net' }; }
-  btn.disabled = false;
-  if (res.error) { err.hidden = false; err.textContent = m === 'delete' && res.error === 'wrong' ? 'That’s not your password.' : WHY[res.error] || 'That didn’t go through. Check your connection and try again.'; return; }
-  if (m === 'delete') { use(blank()); write(); location.hash = '#/'; return toast('Your account and collection are deleted.'); }
-  mode = 'in'; recovery = res.recovery || '';
-  signedIn(res);
-  if (recovery) { render(); scrollTo(0, 0); } else location.hash = '#/';
+    if (m === 'in') {
+      if (/[@\s]/.test(name)) return fail('name');
+      signedIn(await pass(name, v.password), name);
+      location.hash = '#/'; render(); return;
+    }
+    if (v.next !== v.again) return fail('again');
+    if (m === 'change') { const j = await pass(mine.name, v.password); mine.auth = keys(j); write(); }
+    await call('/auth/v1/user', { password: v.next, data: { pw_set: true } }, { method: 'PUT', bearer: await bearer() });
+    mine.first = false; write(); location.hash = '#/'; render(); toast('Your new password is saved.');
+  } catch (x) { fail(x.code); }
 });
 // A card picture that fails to load falls back to the same frame as a card without one.
 document.addEventListener('error', e => { const f = e.target.closest?.('.c .f'); if (f) { f.classList.add('np'); f.textContent = 'No picture yet'; } }, true);
