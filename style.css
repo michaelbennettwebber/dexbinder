@@ -23,7 +23,7 @@ h1{font-size:30px;font-weight:700;line-height:1.1}
 .bar{height:6px;border-radius:3px;background:#3b3e43;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px;background:var(--c)}
 .back{display:inline-flex;align-items:center;gap:8px;height:44px;margin:-14px 0 0 -4px;padding:0 8px 0 4px;font-weight:600;color:#c3c6cb}
 .acct{font-size:16px;font-weight:600;color:#c3c6cb;padding:10px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.accts{display:grid;justify-items:end;align-self:start}
+.accts{display:grid;justify-items:end;align-self:start}.acct+.acct{font-size:14px;font-weight:500;color:var(--soft);margin-top:-6px}
 /* no art rare */
 .list{display:grid;gap:0 32px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .list a{display:grid;grid-template-columns:44px 42px 1fr auto;gap:10px;align-items:center;min-height:56px;border-bottom:1px solid var(--line)}.list a:hover b{text-decoration:underline}.list b{font-weight:600;overflow-wrap:anywhere}.list img{object-fit:contain}
@@ -84,7 +84,7 @@ body{display:grid;grid-template-columns:304px 1fr}
 #side a{display:grid;grid-template-columns:18px 1fr auto;gap:12px;align-items:center;min-height:48px;padding:0 14px;border-radius:12px;font-weight:600;font-size:18px;color:#d5d7da}
 #side a:hover{background:#2b2e31}#side a[aria-current]{background:var(--raise);color:#fff}
 #side .gn{white-space:nowrap}#side .n{font-size:16px;font-weight:600}#side u{width:12px;height:12px;border-radius:3px;margin-left:3px;background:var(--c)}#side .s{margin-bottom:14px}
-#side .me{margin-top:auto;grid-template-columns:1fr}#side .me+.me{margin-top:0}#side .me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#side .me{margin-top:auto;grid-template-columns:1fr}#side .me+.me{margin-top:-8px;min-height:36px;font-size:15px;font-weight:500;color:var(--soft)}#side .me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{max-width:none;margin:0;padding:44px 48px 60px;width:100%}
 .na{max-width:1300px}.sum h1{display:none}.sum .big{margin-top:0}.left{font-size:20px}
 .blk{display:grid;grid-template-columns:repeat(3,1fr);gap:30px 44px;margin-top:38px;max-width:1300px;align-items:start}.blk b{font-size:18px}
