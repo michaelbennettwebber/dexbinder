@@ -148,7 +148,7 @@ function pokemon(d) {
   return `<a class="back" href="#/gen/${p.gen}">${PREV}Generation ${p.gen} | ${REGIONS[p.gen]}</a>
   <div class="hero"><div><span class="dim">${pad(d)}</span><h1>${esc(p.name)}${none(d) ? '*' : ''}</h1><p class="${got ? 'got' : 'dim'}">${got ? 'In your binder' : cards.length ? 'Tap a card you own' : 'Not in your binder'}</p></div><img src="art/${d}.webp" alt=""></div>${groups}${other}`;
 }
-const PRINT = { ja: 'Japanese', en: 'English' }; // the picture is this language's print of the same card
+const PRINT = { ja: 'Japanese', en: 'English', de: 'German' }; // the picture is this language's print of the same card
 function card(c) {
   const on = owned.has(c.id);
   return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}"><div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
