@@ -12,7 +12,6 @@ const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 const FACES = [0, 94, 197, 384, 466, 623, 700, 806, 892, 979]; // the Pokémon that stands for each generation in the menus
 const LANGS = [['Japanese', ['ja']], ['Chinese', ['zh-tw', 'zh-cn']]];
 const STORE = 'dexbinder';
-const wide = matchMedia('(min-width:1180px)');
 
 let dex = [], byDex = new Map(), byGen = {}, cardsOf = new Map();
 let owned = new Set(), mine = blank(); // mine: this browser's copy of the collection
@@ -129,13 +128,13 @@ function summary() {
 function menu() {
   return `<h1 style="margin-bottom:10px">Generations</h1>${GENS.map(g => { const n = count(byGen[g]), t = byGen[g].length; return `<a class="row" href="#/gen/${g}" style="--c:var(--g${g})"><b>${genName(g)}</b>${frac(n, t)}${NEXT}${bar(n, t)}</a>`; }).join('')}`;
 }
-function generation(g, sel) {
-  const list = byGen[g], n = count(list), open = sel || (wide.matches ? list[0].dex : 0);
-  return `<div class="gen" style="--c:var(--g${g})"><section class="l">
+function generation(g) {
+  const list = byGen[g], n = count(list);
+  return `<div class="gen" style="--c:var(--g${g})">
   <a class="back" href="#/gen">${PREV}Generations</a>
   <div class="head" style="margin-bottom:12px"><h1>${genName(g)}</h1><span style="font-size:30px;line-height:1.1">${frac(n, list.length)}</span></div>${bar(n, list.length)}
-  <div class="grid tiles">${list.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}${p.dex === open && wide.matches ? ' sel' : ''}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
-  </section>${open ? `<section class="r0">${pokemon(open)}</section>` : ''}</div>`;
+  <div class="grid tiles">${list.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
+  </div>`;
 }
 function pokemon(d) {
   const p = byDex.get(d), cards = cardsOf.get(d) || [], got = has(d), any = owned.has(anyId(d));
@@ -197,7 +196,6 @@ function tabs(at, g) {
   if (g) { const row = now.parentNode; row.scrollTo({ left: now.offsetLeft - (row.clientWidth - now.offsetWidth) / 2, behavior: was && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
 }
 // A Pokémon opened over the page it was tapped on. It has its own address, one step below that page, so Back closes it too.
-// Wide screens show a generation's Pokémon beside the grid instead.
 function popup(d) {
   const pop = $('pop');
   if (!d) { if (pop.open) { pop.close(); $('main').querySelector(`a[href="${pop.dataset.from}"]`)?.focus({ preventScroll: true }); } return; }
@@ -215,35 +213,29 @@ $('pop').addEventListener('cancel', e => { e.preventDefault(); closePopup(); });
 $('pop').addEventListener('click', e => { if (e.target === e.currentTarget) closePopup(); });
 function render(quiet) { // quiet: a background sync, which must not wipe a form someone is filling in
   if (!dex.length) return;
-  const r = route(), key = r.k, over = mine.first ? 0 : r.pop || !wide.matches && r.d, at = r.k.split('/')[0];
+  const r = route(), key = r.k, over = mine.first ? 0 : r.pop || r.d, at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
   $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   tabs(at, r.g);
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
-  const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
-  const samePane = same && main.dataset.d === String(r.d || '');
+  const same = shown === key, main = $('main');
   const f = same && document.activeElement?.closest('[data-card],[data-only],.t,.list a'), focus = f && (f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
-  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, wide.matches && r.d) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
-  main.dataset.d = r.d || '';
+  main.innerHTML = mine.first ? account() : r.g ? generation(r.g) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
   document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
-  if (same) {
-    if (main.querySelector('.l')) main.querySelector('.l').scrollTop = inner[0];
-    if (samePane && main.querySelector('.r0')) main.querySelector('.r0').scrollTop = inner[1];
-    if (focus) main.querySelector(focus)?.focus({ preventScroll: true });
-  } else { shown = key; scrollTo(0, scrolls[key] || 0); }
+  if (same) { if (focus) main.querySelector(focus)?.focus({ preventScroll: true }); }
+  else { shown = key; scrollTo(0, scrolls[key] || 0); }
   popup(over);
 }
 addEventListener('scroll', () => { if (shown !== null) scrolls[shown] = scrollY; }, { passive: true });
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 addEventListener('hashchange', () => { const from = shown; render(); if (shown !== from) $('main').focus({ preventScroll: true }); });
-wide.addEventListener('change', render);
 
 /* ---------- actions ---------- */
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
-  if (e.target.closest(wide.matches ? '.list a' : '.list a,.t')) tapped = true;
+  if (e.target.closest('.list a,.t')) tapped = true;
   const b = e.target.closest('[data-card],[data-do],[data-only]'); if (!b) return;
   if (b.dataset.card) return toggle(b.dataset.card);
   if (b.dataset.only) { only = b.dataset.only; return render(); }
