@@ -88,7 +88,7 @@ async function exchange() {
     if (!same(uid)) return;
     const next = new Set(got);
     for (const [i, on] of Object.entries(mine.todo)) on ? next.add(i) : next.delete(i);
-    if (next.size !== owned.size || [...next].some(i => !owned.has(i))) { owned = next; write(); render(); }
+    if (next.size !== owned.size || [...next].some(i => !owned.has(i))) { owned = next; write(); render(true); }
   } catch (e) {
     if (!same(uid)) return;
     if (e.status === 401 || e.status === 403 || e.status === 400 && /refresh|session/.test(e.code || '')) return expired();
@@ -105,7 +105,7 @@ function signedIn(j, name) { // cards ticked before signing in join the account
   loading = true; write(); return sync();
 }
 let isOff = false, loading = false; // loading: just signed in, the account's cards aren't here yet
-function offline(v) { if (v !== isOff || loading) { isOff = v; loading = false; render(); } }
+function offline(v) { if (v !== isOff || loading) { isOff = v; loading = false; render(true); } }
 
 /* ---------- screens ---------- */
 const frac = (a, b) => `<span class="n">${a}<span> / ${b}</span></span>`;
@@ -174,12 +174,13 @@ function route() {
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
   return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : '' };
 }
-function render() {
+function render(quiet) { // quiet: a background sync, which must not wipe a form someone is filling in
   if (!dex.length) return;
   const r = route(), key = r.k + (r.d && !wide.matches ? '/' + r.d : ''), at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
   $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>` : ''}`;
   $('tab').innerHTML = `<a href="#/"${cur(at === '')}>${I_SUM}Summary</a><a href="#/gen"${cur(at === 'gen')}>${I_GEN}Generations</a>`;
+  if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
   const samePane = same && main.dataset.d === String(r.d || '');
