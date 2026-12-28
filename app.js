@@ -262,6 +262,9 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 addEventListener('hashchange', () => { const from = shown; render(); if (shown !== from) $('main').focus({ preventScroll: true }); });
 
 /* ---------- actions ---------- */
+// The focus outline is only for keyboards. After a tap or click it would look like a second kind of tick.
+addEventListener('pointerdown', () => { document.documentElement.dataset.tap = ''; }, true);
+addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) delete document.documentElement.dataset.tap; }, true);
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
