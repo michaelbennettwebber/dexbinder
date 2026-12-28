@@ -153,12 +153,13 @@ function card(c) {
   const on = owned.has(c.id);
   return `<button class="c" data-card="${esc(c.id)}" aria-pressed="${on}" aria-label="${esc(`${c.rarity}, set ${c.set}, ${c.number}`)}"><div class="f${c.image ? '' : ' np'}">${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">${c.print ? `<span class="pr">${PRINT[c.print]} print</span>` : ''}` : 'No picture yet'}</div>${on ? TICK : ''}<div class="r">${esc(c.rarity)}</div><div class="s">${esc(c.set)}<br>${esc(c.number)}</div></button>`;
 }
+let only = 'All'; // the filter on the No Art Rare page
 function noArtRare() {
-  const all = dex.filter(p => noArt(p.dex)), bare = all.filter(p => none(p.dex)).length;
-  const kind = d => none(d) ? 'No card' : [...new Set(cardsOf.get(d).map(c => c.rarity === 'S' ? 'Shiny' : 'Promo'))].join(', ');
-  return `<div class="na"><a class="back" href="#/">${PREV}Summary</a><div class="head"><h1>No Art Rare or higher</h1><span class="n" style="font-size:26px">${all.length}</span></div>
-  <p class="dim tip">${bare} have no card that qualifies. The other ${all.length - bare} have only a shiny or full-art promo card.</p>
-  ${GENS.map(g => { const list = all.filter(p => p.gen === g); return list.length ? `<h2>${genName(g)}<span>${list.length} of ${byGen[g].length}</span></h2><div class="list">${list.map(p => `<a href="#/gen/${g}/${p.dex}"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="44" height="44"><span class="dim">${pad(p.dex)}</span><b>${esc(p.name)}</b><span class="dim">${kind(p.dex)}</span></a>`).join('')}</div>` : ''; }).join('')}</div>`;
+  const kinds = d => none(d) ? ['No card'] : [...new Set(cardsOf.get(d).map(c => c.rarity === 'S' ? 'Shiny' : 'Promo'))];
+  const all = dex.filter(p => noArt(p.dex)), pick = k => k === 'All' ? all : all.filter(p => kinds(p.dex).includes(k)), shownNow = pick(only);
+  return `<div class="na"><a class="back" href="#/">${PREV}Summary</a><h1>No Art Rare or higher</h1>
+  <div class="chips" role="group" aria-label="Filter">${['All', 'No card', 'Shiny', 'Promo'].map(k => `<button data-only="${k}" aria-pressed="${k === only}">${k}<span>${pick(k).length}</span></button>`).join('')}</div>
+  ${GENS.map(g => { const list = shownNow.filter(p => p.gen === g); return list.length ? `<h2>${genName(g)}<span>${list.length} of ${byGen[g].length}</span></h2><div class="list">${list.map(p => `<a href="#/gen/${g}/${p.dex}"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="44" height="44"><span class="dim">${pad(p.dex)}</span><b>${esc(p.name)}</b><span class="dim">${kinds(p.dex).join(', ')}</span></a>`).join('')}</div>` : ''; }).join('')}</div>`;
 }
 function account() {
   const back = `<a class="back" href="#/">${PREV}Summary</a>`, err = '<p class="err" role="alert" hidden></p>';
@@ -204,7 +205,7 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
   const samePane = same && main.dataset.d === String(r.d || '');
-  const f = same && document.activeElement?.closest('[data-card],.t'), focus = f && (f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a.t[href="${f.getAttribute('href')}"]`);
+  const f = same && document.activeElement?.closest('[data-card],[data-only],.t'), focus = f && (f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a.t[href="${f.getAttribute('href')}"]`);
   main.innerHTML = mine.first ? account() : r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
   main.dataset.d = r.d || '';
   document.title = (r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
@@ -223,8 +224,9 @@ wide.addEventListener('change', render);
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-card],[data-do]'); if (!b) return;
+  const b = e.target.closest('[data-card],[data-do],[data-only]'); if (!b) return;
   if (b.dataset.card) return toggle(b.dataset.card);
+  if (b.dataset.only) { only = b.dataset.only; return render(); }
   if (b.dataset.do === 'reload') return location.reload();
   if (b.dataset.do === 'signout') {
     b.disabled = true; await sync();
