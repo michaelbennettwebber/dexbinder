@@ -8,6 +8,8 @@ const LOGIN = '@dexbinder.michaelbwebber.com'; // added to the login name, so no
 const GENS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const REGIONS = ['', 'Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const genName = g => `<span class="gn">Generation ${g} <span>| ${REGIONS[g]}</span></span>`;
+const NUMERALS = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+const FACES = [0, 94, 197, 384, 466, 623, 700, 806, 892, 979]; // the Pokémon that stands for each generation in the phone tab
 const LANGS = [['Japanese', ['ja']], ['Chinese', ['zh-tw', 'zh-cn']]];
 const STORE = 'dexbinder';
 const wide = matchMedia('(min-width:1180px)');
@@ -20,7 +22,6 @@ const TICK = '<span class="ck"><svg width="12" height="12" viewBox="0 0 12 12" f
 const chev = d => `<svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="#a9adb3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const NEXT = chev('M2 2l6 6-6 6'), PREV = chev('M8 2 2 8l6 6');
 const I_SUM = '<svg width="18" height="18" fill="currentColor" aria-hidden="true"><rect width="8" height="8" rx="2"/><rect x="10" width="8" height="8" rx="2"/><rect y="10" width="8" height="8" rx="2"/><rect x="10" y="10" width="8" height="8" rx="2" opacity=".45"/></svg>';
-const I_GEN = '<svg width="18" height="18" fill="currentColor" aria-hidden="true"><rect y="1" width="18" height="3.4" rx="1.7"/><rect y="7.3" width="18" height="3.4" rx="1.7"/><rect y="13.6" width="18" height="3.4" rx="1.7"/></svg>';
 
 /* ---------- collection ---------- */
 // A Pokémon is complete once any one of its cards is owned. "dex-N" stands for a card the list doesn't have.
@@ -184,12 +185,21 @@ function route() {
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
   return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : a === 'no-art-rare' && owner() ? a : '' };
 }
+// Built once, then only updated, so the row of generations keeps its scroll position.
+function tabs(at, g) {
+  const tab = $('tab');
+  if (!tab.firstChild) tab.innerHTML = `<a href="#/">${I_SUM}<b>Summary</b></a><div class="gs">${GENS.map(n => `<a href="#/gen/${n}" data-g="${n}" aria-label="Generation ${n}, ${REGIONS[n]}"><img src="art/${FACES[n]}.webp" alt="" width="44" height="44"><b>${NUMERALS[n]}</b></a>`).join('')}</div>`;
+  const now = g ? tab.querySelector(`[data-g="${g}"]`) : at === '' ? tab.firstChild : null, was = tab.querySelector('[aria-current]');
+  if (now === was) return;
+  was?.removeAttribute('aria-current'); now?.setAttribute('aria-current', 'page');
+  if (g) { const row = now.parentNode; row.scrollTo({ left: now.offsetLeft - (row.clientWidth - now.offsetWidth) / 2, behavior: was && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
+}
 function render(quiet) { // quiet: a background sync, which must not wipe a form someone is filling in
   if (!dex.length) return;
   const r = route(), key = r.k + (r.d && !wide.matches ? '/' + r.d : ''), at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
   $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><u></u>${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
-  $('tab').innerHTML = `<a href="#/"${cur(at === '')}>${I_SUM}Summary</a><a href="#/gen"${cur(at === 'gen')}>${I_GEN}Generations</a>`;
+  tabs(at, r.g);
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
