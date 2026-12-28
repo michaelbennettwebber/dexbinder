@@ -21,6 +21,7 @@ let owned = new Set(), mine = blank(); // mine: this browser's copy of the colle
 const TICK = '<span class="ck"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#1d1f21" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.4 4.8 9 10 3.2"/></svg></span>';
 const chev = d => `<svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="#a9adb3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const NEXT = chev('M2 2l6 6-6 6'), PREV = chev('M8 2 2 8l6 6');
+const CROSS = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 2l12 12M14 2 2 14"/></svg>';
 const I_SUM = '<svg width="18" height="18" fill="currentColor" aria-hidden="true"><rect width="8" height="8" rx="2"/><rect x="10" width="8" height="8" rx="2"/><rect y="10" width="8" height="8" rx="2"/><rect x="10" y="10" width="8" height="8" rx="2" opacity=".45"/></svg>';
 
 /* ---------- collection ---------- */
@@ -130,7 +131,7 @@ function menu() {
 }
 function generation(g, sel) {
   const list = byGen[g], n = count(list), open = sel || (wide.matches ? list[0].dex : 0);
-  return `<div class="gen${sel ? ' split' : ''}" style="--c:var(--g${g})"><section class="l">
+  return `<div class="gen" style="--c:var(--g${g})"><section class="l">
   <a class="back" href="#/gen">${PREV}Generations</a>
   <div class="head" style="margin-bottom:12px"><h1>${genName(g)}</h1><span style="font-size:30px;line-height:1.1">${frac(n, list.length)}</span></div>${bar(n, list.length)}
   <div class="grid tiles">${list.map(p => { const y = has(p.dex); return `<a class="t${y ? '' : ' no'}${p.dex === open && wide.matches ? ' sel' : ''}" href="#/gen/${g}/${p.dex}" aria-label="${pad(p.dex)} ${esc(p.name)}, ${y ? 'collected' : 'not collected'}${none(p.dex) ? ', no Art Rare or higher card yet' : ''}">${y ? TICK : ''}<img src="art/${p.dex}.webp" alt="" loading="lazy" width="340" height="340"><div class="nm">${esc(p.name)}${none(p.dex) ? '*' : ''}</div><div class="ja" lang="ja">${esc(p.ja)}</div><span class="num">${pad(p.dex)}</span></a>`; }).join('')}</div>
@@ -145,8 +146,7 @@ function pokemon(d) {
   }).join('');
   const other = !cards.length || any
     ? `<p class="dim tip">${cards.length ? '' : '* This Pokémon has no Art Rare or higher card in Japanese or Chinese yet, so any card you own counts.'}</p><div class="form"><button class="btn alt" data-card="${anyId(d)}" aria-pressed="${any}">${any ? 'Remove from my binder' : 'I have a card for this one'}</button></div>` : '';
-  return `<a class="back" href="#/gen/${p.gen}">${PREV}Generation ${p.gen} | ${REGIONS[p.gen]}</a>
-  <div class="hero"><div><span class="dim">${pad(d)}</span><h1>${esc(p.name)}${none(d) ? '*' : ''}</h1><p class="${got ? 'got' : 'dim'}">${got ? 'In your binder' : cards.length ? 'Tap a card you own' : 'Not in your binder'}</p></div><img src="art/${d}.webp" alt=""></div>${groups}${other}`;
+  return `<div class="hero"><div><span class="dim">${pad(d)}</span><h1>${esc(p.name)}${none(d) ? '*' : ''}</h1><p class="${got ? 'got' : 'dim'}">${got ? 'In your binder' : cards.length ? 'Tap a card you own' : 'Not in your binder'}</p></div><img src="art/${d}.webp" alt=""></div>${groups}${other}`;
 }
 const PRINT = { ja: 'Japanese', en: 'English', de: 'German' }; // the picture is this language's print of the same card
 function card(c) {
@@ -159,7 +159,7 @@ function noArtRare() {
   const all = dex.filter(p => noArt(p.dex)), pick = k => k === 'All' ? all : all.filter(p => kinds(p.dex).includes(k)), shownNow = pick(only);
   return `<div class="na"><a class="back" href="#/">${PREV}Summary</a><h1>No Art Rare or higher</h1>
   <div class="chips" role="group" aria-label="Filter">${['All', 'No card', 'Shiny', 'Promo'].map(k => `<button data-only="${k}" aria-pressed="${k === only}">${k}<span>${pick(k).length}</span></button>`).join('')}</div>
-  ${GENS.map(g => { const list = shownNow.filter(p => p.gen === g); return list.length ? `<h2>${genName(g)}<span>${list.length} of ${byGen[g].length}</span></h2><div class="list">${list.map(p => `<a href="#/gen/${g}/${p.dex}"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="44" height="44"><span class="dim">${pad(p.dex)}</span><b>${esc(p.name)}</b><span class="dim">${kinds(p.dex).join(', ')}</span></a>`).join('')}</div>` : ''; }).join('')}</div>`;
+  ${GENS.map(g => { const list = shownNow.filter(p => p.gen === g); return list.length ? `<h2>${genName(g)}<span>${list.length} of ${byGen[g].length}</span></h2><div class="list">${list.map(p => `<a href="#/no-art-rare/${p.dex}"><img src="art/${p.dex}.webp" alt="" loading="lazy" width="44" height="44"><span class="dim">${pad(p.dex)}</span><b>${esc(p.name)}</b><span class="dim">${kinds(p.dex).join(', ')}</span></a>`).join('')}</div>` : ''; }).join('')}</div>`;
 }
 function account() {
   const back = `<a class="back" href="#/">${PREV}Summary</a>`, err = '<p class="err" role="alert" hidden></p>';
@@ -184,7 +184,8 @@ function route() {
   const [, a, b, c] = location.hash.split('/');
   const g = +b, d = +c;
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
-  return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : a === 'no-art-rare' && owner() ? a : '' };
+  if (a === 'no-art-rare' && owner()) return { k: a, pop: byDex.has(g) && noArt(g) ? g : 0 };
+  return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : '' };
 }
 // Built once, then only updated, so the row of generations keeps its scroll position.
 function tabs(at, g) {
@@ -195,9 +196,26 @@ function tabs(at, g) {
   was?.removeAttribute('aria-current'); now?.setAttribute('aria-current', 'page');
   if (g) { const row = now.parentNode; row.scrollTo({ left: now.offsetLeft - (row.clientWidth - now.offsetWidth) / 2, behavior: was && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'auto' }); }
 }
+// A Pokémon opened over the page it was tapped on. It has its own address, one step below that page, so Back closes it too.
+// Wide screens show a generation's Pokémon beside the grid instead.
+function popup(d) {
+  const pop = $('pop');
+  if (!d) { if (pop.open) { pop.close(); $('main').querySelector(`a[href="${pop.dataset.from}"]`)?.focus({ preventScroll: true }); } return; }
+  const same = pop.open && pop.dataset.d === String(d), box = pop.firstElementChild, top = same ? box.scrollTop : 0;
+  const card = same && document.activeElement?.closest('#pop [data-card]')?.dataset.card;
+  pop.dataset.d = d; pop.dataset.from = location.hash; pop.style.setProperty('--c', `var(--g${byDex.get(d).gen})`); pop.setAttribute('aria-label', byDex.get(d).name);
+  box.innerHTML = `<button class="x" data-do="close" aria-label="Close">${CROSS}</button>${pokemon(d)}`;
+  if (!pop.open) pop.showModal();
+  box.scrollTop = top;
+  if (card) box.querySelector(`[data-card="${CSS.escape(card)}"]`)?.focus({ preventScroll: true });
+}
+let tapped = false; // opened from the page behind, so closing can go back instead of adding to the history
+function closePopup() { if (tapped) history.back(); else location.hash = location.hash.replace(/\/\d+$/, ''); tapped = false; }
+$('pop').addEventListener('cancel', e => { e.preventDefault(); closePopup(); });
+$('pop').addEventListener('click', e => { if (e.target === e.currentTarget) closePopup(); });
 function render(quiet) { // quiet: a background sync, which must not wipe a form someone is filling in
   if (!dex.length) return;
-  const r = route(), key = r.k + (r.d && !wide.matches ? '/' + r.d : ''), at = r.k.split('/')[0];
+  const r = route(), key = r.k, over = mine.first ? 0 : r.pop || !wide.matches && r.d, at = r.k.split('/')[0];
   const cur = on => on ? ' aria-current="page"' : '';
   $('side').innerHTML = `<strong>Dex Binder</strong><a class="s" href="#/"${cur(at === '')}>${I_SUM}Summary${frac(count(dex), dex.length)}</a>${GENS.map(g => `<a href="#/gen/${g}" style="--c:var(--g${g})"${cur(r.g === g)}><img src="art/${FACES[g]}.webp" alt="" width="38" height="38">${genName(g)}${frac(count(byGen[g]), byGen[g].length)}</a>`).join('')}${API ? `<a class="me" href="#/account"${cur(at === 'account')}><span>${esc(mine.name || 'Sign in')}</span></a>${owner() ? `<a class="me" href="#/no-art-rare"${cur(at === 'no-art-rare')}><span>No Art Rare</span></a>` : ''}` : ''}`;
   tabs(at, r.g);
@@ -205,15 +223,16 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main'), inner = ['.l', '.r0'].map(s => main.querySelector(s)?.scrollTop || 0);
   const samePane = same && main.dataset.d === String(r.d || '');
-  const f = same && document.activeElement?.closest('[data-card],[data-only],.t'), focus = f && (f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a.t[href="${f.getAttribute('href')}"]`);
-  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, r.d) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
+  const f = same && document.activeElement?.closest('[data-card],[data-only],.t,.list a'), focus = f && (f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
+  main.innerHTML = mine.first ? account() : r.g ? generation(r.g, wide.matches && r.d) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : summary();
   main.dataset.d = r.d || '';
-  document.title = (r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
+  document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : '') + 'Dex Binder';
   if (same) {
     if (main.querySelector('.l')) main.querySelector('.l').scrollTop = inner[0];
     if (samePane && main.querySelector('.r0')) main.querySelector('.r0').scrollTop = inner[1];
     if (focus) main.querySelector(focus)?.focus({ preventScroll: true });
   } else { shown = key; scrollTo(0, scrolls[key] || 0); }
+  popup(over);
 }
 addEventListener('scroll', () => { if (shown !== null) scrolls[shown] = scrollY; }, { passive: true });
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -224,9 +243,11 @@ wide.addEventListener('change', render);
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
+  if (e.target.closest(wide.matches ? '.list a' : '.list a,.t')) tapped = true;
   const b = e.target.closest('[data-card],[data-do],[data-only]'); if (!b) return;
   if (b.dataset.card) return toggle(b.dataset.card);
   if (b.dataset.only) { only = b.dataset.only; return render(); }
+  if (b.dataset.do === 'close') return closePopup();
   if (b.dataset.do === 'reload') return location.reload();
   if (b.dataset.do === 'signout') {
     b.disabled = true; await sync();
