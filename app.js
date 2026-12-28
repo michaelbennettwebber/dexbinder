@@ -313,6 +313,7 @@ async function start() {
   dex.forEach(p => byDex.set(p.dex, p));
   cards.forEach(c => { c.id = `${c.lang}-${c.set}-${String(c.number).split('/')[0]}`; if (!cardsOf.has(c.dex)) cardsOf.set(c.dex, []); cardsOf.get(c.dex).push(c); });
   use(read() || blank());
+  if (performance.getEntriesByType('navigation')[0]?.type === 'reload') history.replaceState(null, '', '#/'); // a refresh starts at the Summary
   render(); sync();
   const refresh = () => { if (!document.hidden) sync(); };
   addEventListener('focus', refresh); addEventListener('online', refresh); document.addEventListener('visibilitychange', refresh);
