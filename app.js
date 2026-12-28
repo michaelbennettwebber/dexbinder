@@ -134,9 +134,9 @@ function summary() {
   <p class="dim tip">* No Art Rare or higher card in Japanese or Chinese yet. Any card you own counts.</p>
   <p class="foot">Pokémon and card images belong to Nintendo, Creatures, GAME FREAK and The Pokémon Company. This is an unofficial fan project.</p></div>`;
 }
-// Every collected card, as just its picture. Where there is no card picture, the Pokémon stands in.
+// Every collected card, as just its picture, to look at and nothing more. Where there is no card picture, the Pokémon stands in.
 function myCards() {
-  const tile = (p, c) => `<a class="pic c" href="#/cards/${p.dex}" aria-label="${esc(`${pad(p.dex)} ${p.name}${c ? `, ${c.rarity}, set ${c.set}, ${c.number}` : ''}`)}"><div class="f">${c?.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : `<img class="stand" src="art/${p.dex}.webp" alt="" loading="lazy">`}</div></a>`;
+  const tile = (p, c) => `<div class="c" role="img" aria-label="${esc(`${pad(p.dex)} ${p.name}${c ? `, ${c.rarity}, set ${c.set}, ${c.number}` : ''}`)}"><div class="f">${c?.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : `<img class="stand" src="art/${p.dex}.webp" alt="" loading="lazy">`}</div></div>`;
   const tiles = p => [...(cardsOf.get(p.dex) || []).filter(c => owned.has(c.id)).map(c => tile(p, c)), ...(owned.has(anyId(p.dex)) ? [tile(p)] : [])];
   const groups = GENS.map(g => { const list = byGen[g].flatMap(tiles); return list.length ? `<h2>${genName(g)}<span>${list.length} card${list.length === 1 ? '' : 's'}</span></h2><div class="grid">${list.join('')}</div>` : ''; }).join('');
   return `${summaryHead('My cards')}<div class="mine">${groups || '<p class="dim none">No cards yet. The cards you tick will show up here.</p>'}</div></div>`;
@@ -203,7 +203,7 @@ function route() {
   const [, a, b, c] = location.hash.split('/');
   const g = +b, d = +c;
   if (a === 'gen' && GENS.includes(g)) return byDex.get(d)?.gen === g ? { k: `gen/${g}`, g, d } : { k: `gen/${g}`, g };
-  if (a === 'cards') return { k: a, pop: byDex.has(g) ? g : 0 };
+  if (a === 'cards') return { k: a };
   if (a === 'no-art-rare' && owner()) return { k: a, pop: byDex.has(g) && noArt(g) ? g : 0 };
   return { k: a === 'gen' ? 'gen' : a === 'account' && API ? 'account' : '' };
 }
@@ -265,7 +265,7 @@ function render(quiet) { // quiet: a background sync, which must not wipe a form
   if (quiet === true && shown === key && (at === 'account' || mine.first)) return;
   if (loading && !mine.first && at !== 'account') { shown = null; $('main').innerHTML = '<p class="dim load">Loading your binder…</p>'; return; }
   const same = shown === key, main = $('main');
-  const f = same && document.activeElement?.closest('[data-card],[data-only],[data-show],.t,.pic,.list a'), focus = f && (f.dataset.show ? `[data-show="${f.dataset.show}"]` : f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
+  const f = same && document.activeElement?.closest('[data-card],[data-only],[data-show],.t,.list a'), focus = f && (f.dataset.show ? `[data-show="${f.dataset.show}"]` : f.dataset.only ? `[data-only="${f.dataset.only}"]` : f.dataset.card ? `[data-card="${CSS.escape(f.dataset.card)}"]` : `a[href="${f.getAttribute('href')}"]`);
   main.innerHTML = mine.first ? account() : r.g ? generation(r.g) : at === 'gen' ? menu() : at === 'account' ? account() : at === 'no-art-rare' ? noArtRare() : at === 'cards' ? myCards() : summary();
   document.title = (r.pop ? byDex.get(r.pop).name + ' · ' : r.d ? byDex.get(r.d).name + ' · ' : r.g ? `Generation ${r.g} | ${REGIONS[r.g]} · ` : at === 'no-art-rare' ? 'No Art Rare · ' : at === 'cards' ? 'My cards · ' : '') + 'Dex Binder';
   if (same) { if (focus) main.querySelector(focus)?.focus({ preventScroll: true }); }
@@ -283,7 +283,7 @@ addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) de
 let toastTimer;
 function toast(text) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 5000); }
 document.addEventListener('click', async e => {
-  if (e.target.closest('.list a,.t,.pic')) tapped = true;
+  if (e.target.closest('.list a,.t')) tapped = true;
   const b = e.target.closest('[data-card],[data-do],[data-only],[data-show],[data-big]'); if (!b) return;
   if ('big' in b.dataset) return tap($('big').dataset.id);
   if (b.dataset.card) return touch.matches && b.matches('.c') ? tap(b.dataset.card, () => enlarge(b.dataset.card)) : toggle(b.dataset.card);
